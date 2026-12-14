@@ -137,6 +137,28 @@
     </div>
   </section>
 
+  <section id="emdrSec">
+    <h2>EMDR</h2>
+    <p class="hint">Три блока с движением глаз за точкой лево-право, между ними перерыв 1 минута. Внутри блока: 30 секунд следишь за точкой, 10 секунд пауза — «что замечаешь? продолжай с этим». В шлеме ничего нажимать не нужно: подсказки голосом и текстом.</p>
+    <p class="addlabel">Блок 1 и 2 — вызови воспоминание (картинка, мысль о себе, ощущение в теле) и просто наблюдай, что меняется. Блок 3 — картинка растворяется в белом свете, повторяешь свою фразу.</p>
+    <p class="addlabel">Длина блока</p>
+    <div class="seg" id="emBlock"><button data-v="5">5 мин</button><button data-v="6">6 мин</button><button data-v="10">10 мин</button></div>
+    <p class="addlabel">Скорость точки</p>
+    <div class="seg" id="emHz"><button data-v="0.6">Медленно</button><button data-v="0.9">Норма</button><button data-v="1.2">Быстро</button></div>
+    <p class="addlabel">Щелчки лево-право в наушниках</p>
+    <div class="seg" id="emClicks"><button data-v="1">Включены</button><button data-v="0">Выключены</button></div>
+    <p class="addlabel">Голосовые подсказки</p>
+    <div class="seg" id="emVoice"><button data-v="1">Включены</button><button data-v="0">Выключены</button></div>
+    <p class="addlabel">Твоя фраза для третьего блока</p>
+    <input class="prog-name" id="emPhrase" maxlength="80" placeholder="например: «это закончилось, я в безопасности»" aria-label="Позитивная фраза">
+    <p class="addlabel">Насколько неприятно воспоминание сейчас, от 0 до 10</p>
+    <div class="seg" id="emBefore"></div>
+    <div class="actions" style="padding-top:12px">
+      <button class="primary" id="emRun">Начать EMDR</button>
+    </div>
+    <p class="note">Остановить в любой момент: вынь телефон и поверни вертикально → «Завершить сессию». Если накрывает сильнее, чем можешь выдержать, — остановись и вернись в спокойное место.</p>
+  </section>
+
   <section>
     <h2>Отдельное упражнение</h2>
     <div class="seg" id="mode">
@@ -368,6 +390,7 @@ const cfg = Object.assign({
   weak: 'right', lensMM: 63, pxmm: 6.04, dur: 300, nod: 1, level: 4, history: [],
   mode: 'detect', voffMM: 0, sizePct: 100, fusionHistory: [], crossHistory: [], strongPct: 60, loomSpeed: 'norm',
   stereoHistory: [], progSel: 'daily', savedAt: 0, music: 1, picsMode: 'mix', vbLevel: 'mid', vbTypes: 'all', vbOccl: 1, vbShadow: 1, netH: 2.43, vbFov: 'real', vbPos: 'center', vbDepth: 7,
+  emBlock: 5, emHz: 0.9, emClicks: 1, emVoice: 1, emPhrase: '', emBefore: -1, emHistory: [],
   programs: [{ id: 'daily', name: 'Ежедневная', items: [
     { m: 'eyes', min: 2 }, { m: 'stream', min: 5 }, { m: 'loom', min: 3 }, { m: 'road', min: 3 }, { m: 'rds', min: 2 },
   ] }],
@@ -1353,6 +1376,165 @@ function roadFrame(now) {
   drawFrame(F.left, 'rgba(200,200,200,0.5)'); drawFrame(F.right, 'rgba(200,200,200,0.5)');
 }
 
+// ============================================================
+// EMDR: bilateral eye movements with timed blocks, voice and L/R clicks
+// ============================================================
+const EM = { SET_S: 30, PAUSE_S: 10, CALL_S: 14, BREAK_S: 60, INTRO_S: 60, OUTRO_S: 60 };
+function emPlan() {
+  const B = (Number(cfg.emBlock) || 5) * 60;
+  return [
+    { k: 'intro', dur: EM.INTRO_S },
+    { k: 'block', n: 1, dur: B }, { k: 'break', n: 1, dur: EM.BREAK_S },
+    { k: 'block', n: 2, dur: B }, { k: 'break', n: 2, dur: EM.BREAK_S },
+    { k: 'block', n: 3, dur: B, light: true },
+    { k: 'outro', dur: EM.OUTRO_S },
+  ];
+}
+const emTotalMin = () => Math.round(emPlan().reduce((a, x) => a + x.dur, 0) / 60);
+// voice
+let emVoiceRu = null;
+function emPickVoice() {
+  try {
+    const vs = speechSynthesis.getVoices();
+    emVoiceRu = vs.find(v => /^ru/i.test(v.lang) && /Milena|Katya|Yuri/i.test(v.name)) || vs.find(v => /^ru/i.test(v.lang)) || null;
+  } catch (e) {}
+}
+try { speechSynthesis.onvoiceschanged = emPickVoice; emPickVoice(); } catch (e) {}
+function emSay(text) {
+  if (!cfg.emVoice) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU'; u.rate = 0.9; u.pitch = 1; u.volume = 1;
+    if (emVoiceRu) u.voice = emVoiceRu;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function emUnlockVoice() {        // iOS speaks only after the first utterance is started inside a tap
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+}
+// soft click on one side
+function emClick(side) {
+  if (!audio || !cfg.emClicks) return;
+  try {
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(820, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.05);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    o.connect(g);
+    if (audio.createStereoPanner) { const pn = audio.createStereoPanner(); pn.pan.value = side; g.connect(pn); pn.connect(audio.destination); }
+    else g.connect(audio.destination);
+    o.start(t); o.stop(t + 0.09);
+  } catch (e) {}
+}
+function emChime() { beep(523, 380); setTimeout(() => beep(784, 520), 260); }
+const EM_PAUSE_LINES = [
+  'Вдох. Выдох. Что замечаешь? Продолжай с этим.',
+  'Просто отметь, что сейчас. Без оценки. Иди с этим дальше.',
+  'Что изменилось? Не держи, просто наблюдай.',
+  'Вдох. Отпусти. Продолжай с тем, что пришло.',
+];
+const EM_LIGHT_LINES = () => {
+  const ph = (cfg.emPhrase || '').trim();
+  return ph ? [`Свет растворяет картинку. Повторяй про себя: ${ph}.`, `Пусть станет светлее. ${ph}.`]
+            : ['Свет растворяет картинку. Пусть она становится всё светлее.', 'Вдох. Ещё больше света.'];
+};
+function emText(f, text, yFrac, size, dark) {
+  ctx.save();
+  ctx.fillStyle = dark ? 'rgba(20,18,10,0.95)' : 'rgba(225,225,230,0.92)';
+  ctx.font = `600 ${size || Math.max(12, f.b * 0.085)}px -apple-system, system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const lines = String(text).split('\n');
+  lines.forEach((ln, i) => ctx.fillText(ln, f.cx, f.cy + yFrac * f.b + (i - (lines.length - 1) / 2) * (size || f.b * 0.085) * 1.3));
+  ctx.restore();
+}
+function emSegAt(elapsed) {
+  const plan = S.em.plan; let t = elapsed;
+  for (let i = 0; i < plan.length; i++) { if (t < plan[i].dur) return { i, seg: plan[i], t }; t -= plan[i].dur; }
+  return null;
+}
+function emdrFrame(now) {
+  const em = S.em, F = eyeFrames();
+  const elapsed = (now - em.t0) / 1000;
+  const at = emSegAt(elapsed);
+  if (!at) { em.done = true; emSay('Сессия закончена. Сними шлем, когда будешь готов.'); finish(); return; }
+  const { i, seg, t } = at;
+  let dotX = 0, moving = false, top = '', bottom = '', light = 0, key = '';
+
+  if (seg.k === 'intro') {
+    key = 'intro';
+    top = 'спокойное место';
+    bottom = `начало через ${Math.ceil(seg.dur - t)} с`;
+  } else if (seg.k === 'break' || seg.k === 'outro') {
+    key = seg.k + seg.n;
+    top = seg.k === 'outro' ? 'тело и спокойное место' : 'перерыв';
+    bottom = seg.k === 'outro' ? '' : `${Math.ceil(seg.dur - t)} с\nоцени про себя 0–10`;
+    if (seg.k === 'break' && seg.dur - t < 1 && !em.chimed[i]) { em.chimed[i] = 1; emChime(); }
+  } else {
+    // block: a short "call up" at the start, then cycles of set + pause
+    if (seg.light) light = Math.min(1, t / Math.max(60, seg.dur * 0.6));
+    if (t < EM.CALL_S) { key = 'call' + seg.n; top = seg.n === 3 ? 'свет' : 'вызови воспоминание'; }
+    else {
+      const tc = t - EM.CALL_S, cyc = EM.SET_S + EM.PAUSE_S, ci = Math.floor(tc / cyc), ti = tc % cyc;
+      if (ti < EM.SET_S && seg.dur - t > 3) {
+        moving = true; key = `set${seg.n}_${ci}`;
+        const p = ti * cfg.emHz;                       // full left-right-left cycles
+        dotX = Math.sin(2 * Math.PI * p);
+        const k = Math.floor(2 * p - 0.5);             // each extreme of the sweep
+        if (k !== em.lastK) { if (k >= 0) emClick(k % 2 === 0 ? 1 : -1); em.lastK = k; }
+      } else { key = `pause${seg.n}_${ci}`; em.lastK = -1; top = 'пауза'; }
+    }
+    if (seg.light && !moving && (cfg.emPhrase || '').trim()) bottom = cfg.emPhrase.trim();
+  }
+
+  // voice once per phase
+  if (key && key !== em.lastKey) {
+    em.lastKey = key;
+    if (key === 'intro') emSay('Устройся удобно. Представь своё спокойное место. Где ты, что видишь, что слышишь. Через минуту начнём.');
+    else if (key === 'call1') emSay('Вызови воспоминание. Картинку. Мысль о себе. Где это ощущается в теле. Теперь отпусти и просто следи за точкой.');
+    else if (key === 'call2') emSay('Вернись к тому же воспоминанию. Какое оно сейчас? Следи за точкой и наблюдай.');
+    else if (key === 'call3') emSay('Вспомни картинку ещё раз. Представь, как её заливает белый свет и она растворяется.' + ((cfg.emPhrase || '').trim() ? ' Повторяй про себя: ' + cfg.emPhrase.trim() + '.' : ''));
+    else if (key.startsWith('break')) emSay('Перерыв. Подыши. Оцени про себя от нуля до десяти, насколько неприятно сейчас.');
+    else if (key === 'outro') emSay('Отпусти картинку. Пройдись вниманием по телу, сверху вниз. Где есть напряжение, просто подыши туда. Вернись в своё спокойное место.');
+    else if (key.startsWith('pause')) {
+      const n = em.pauseN++;
+      const lines = seg.light ? EM_LIGHT_LINES() : EM_PAUSE_LINES;
+      emSay(lines[n % lines.length]);
+    }
+  }
+
+  // draw: identical picture in both eyes (no stereo, no dichoptics)
+  [F.left, F.right].forEach(f => {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(f.cx - f.b, f.cy - f.b, 2 * f.b, 2 * f.b); ctx.clip();
+    ctx.fillStyle = '#07080c'; ctx.fillRect(f.cx - f.b, f.cy - f.b, 2 * f.b, 2 * f.b);
+    if (light > 0) {                                     // soft white light fills the field
+      const g = ctx.createRadialGradient(f.cx, f.cy, 0, f.cx, f.cy, f.b * 1.45);
+      g.addColorStop(0, `rgba(255,252,240,${0.55 * light})`);
+      g.addColorStop(1, `rgba(255,252,240,${0.12 * light})`);
+      ctx.fillStyle = g; ctx.fillRect(f.cx - f.b, f.cy - f.b, 2 * f.b, 2 * f.b);
+    }
+    // track line
+    ctx.strokeStyle = light > 0.4 ? 'rgba(60,60,70,0.25)' : 'rgba(200,200,220,0.12)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(f.cx - f.b * 0.9, f.cy); ctx.lineTo(f.cx + f.b * 0.9, f.cy); ctx.stroke();
+    // dot
+    const breathe = moving ? 1 : 0.85 + 0.15 * Math.sin(now / 900);
+    const r = f.b * 0.055 * breathe, x = f.cx + dotX * f.b * 0.86;
+    const glow = ctx.createRadialGradient(x, f.cy, 0, x, f.cy, r * 3);
+    glow.addColorStop(0, 'rgba(255,210,74,0.55)'); glow.addColorStop(1, 'rgba(255,210,74,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, f.cy, r * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(x, f.cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,30,0,0.8)'; ctx.lineWidth = Math.max(1.5, r * 0.18); ctx.stroke();
+    ctx.restore();
+    const dark = light > 0.45;
+    if (top) emText(f, top, -0.72, 0, dark);
+    if (bottom) emText(f, bottom, 0.66, Math.max(11, f.b * 0.07), dark);
+  });
+  drawFrame(F.left, 'rgba(230,230,230,0.5)', false); drawFrame(F.right, 'rgba(230,230,230,0.5)', false);
+  // progress bar
+  const total = em.plan.reduce((a, x) => a + x.dur, 0), pr = Math.min(1, elapsed / total);
+  [F.left, F.right].forEach(f => { ctx.fillStyle = 'rgba(255,210,74,0.5)'; ctx.fillRect(f.cx - f.b, f.cy + f.b + 4, 2 * f.b * pr, 3); });
+}
+
 // ---------- Lens-centre marks (checked from outside the headset) ----------
 function marksFrame() {
   const F = eyeFrames();
@@ -1548,6 +1730,7 @@ function frame(now) {
   if (now >= S.endAt) { finish(); return; }
   if (S.mode === 'fusion') { fusionFrame(now); return; }
 
+  if (S.mode === 'emdr') { emdrFrame(now); return; }
   if (S.mode === 'marks') { marksFrame(); return; }
   if (S.mode === 'stream') { streamFrame(now); return; }
   if (S.mode === 'loom') { loomFrame(now); return; }
@@ -1642,6 +1825,7 @@ function checkOrientation() {
     if (S.rd) S.rd.t0 += d;
     if (S.pc) S.pc.t0 += d;
     if (S.vb) { S.vb.t0 += d; S.vb.lastT = performance.now(); }
+    if (S.em) S.em.t0 += d;
     if (S.prog) { S.prog.transUntil += d; S.prog.itemEnd += d; }
     S.paused = false; rot.style.display = 'none';
   }
@@ -1683,7 +1867,8 @@ async function start(mode) {
   resize();
   const now = performance.now();
   S.countdownEnd = now + (mode === 'marks' ? 0 : 6000);
-  S.endAt = (mode === 'fusion' || mode === 'cross' || mode === 'marks' || mode === 'program') ? Infinity : S.countdownEnd + cfg.dur * 1000;
+  S.endAt = (mode === 'fusion' || mode === 'cross' || mode === 'marks' || mode === 'program' || mode === 'emdr') ? Infinity : S.countdownEnd + cfg.dur * 1000;
+  S.em = mode === 'emdr' ? { t0: S.countdownEnd, plan: emPlan(), lastKey: '', lastK: -1, pauseN: 0, chimed: {}, done: false, before: cfg.emBefore } : null;
   document.getElementById('marksCtl').style.display = mode === 'marks' ? 'flex' : 'none';
   S.cx = mode === 'cross'
     ? { step: 0, u: CX_SEQ[0].from, dir: -CX_SEQ[0].from, h: [], v: [], lastT: 0, finalUntil: Infinity, cur: { hx: 0, vy: 0 } }
@@ -1700,6 +1885,7 @@ function finish() {
   if (!S.active) return;
   S.active = false;
   Music.off();
+  try { speechSynthesis.cancel(); } catch (e) {}
   try { silentEl && silentEl.pause(); } catch (e) {}
   vr.style.display = 'none'; rot.style.display = 'none';
   document.getElementById('setup').style.display = 'block';
@@ -1712,6 +1898,19 @@ function finish() {
   const res = document.getElementById('results');
   res.style.display = 'block';
   const NAMES = MODE_NAMES;
+  if (S.mode === 'emdr') {
+    const em = S.em, mins = Math.max(0, Math.round((performance.now() - em.t0) / 60000));
+    document.getElementById('resTitle').textContent = em.done ? 'EMDR: сессия пройдена' : 'EMDR: сессия прервана';
+    document.getElementById('resStats').innerHTML = `
+      <div class="stat"><b>${mins} мин</b><span>длительность</span></div>
+      <div class="stat"><b>${em.before >= 0 ? em.before : '—'}</b><span>неприятно до (0–10)</span></div>`;
+    document.getElementById('resText').textContent = 'Посиди минуту, прежде чем вставать. Между сессиями могут всплывать мысли и сны — это обычная часть переработки.';
+    document.getElementById('hist').innerHTML = '';
+    emAskAfter(em);
+    res.scrollIntoView({ behavior: 'smooth' });
+    saveGlobalStats(mins);
+    return;
+  }
   if (S.prog) {
     const P = S.prog, all = P.idx >= P.items.length;
     const doneItems = P.items.slice(0, all ? P.items.length : Math.max(0, P.idx));
@@ -1838,6 +2037,31 @@ function finish() {
   saveGlobalStats();
 }
 
+function emAskAfter(em) {
+  const box = document.getElementById('extra'); box.innerHTML = '';
+  box.appendChild(el('p', { className: 'hint' }, 'Насколько неприятно воспоминание сейчас, от 0 до 10?'));
+  const seg = el('div', { className: 'seg' });
+  for (let v = 0; v <= 10; v++) {
+    const b = el('button', {}, String(v));
+    b.onclick = () => {
+      cfg.emHistory = [{ d: new Date().toISOString().slice(0, 10), before: em.before, after: v, block: cfg.emBlock, done: em.done }]
+        .concat(cfg.emHistory || []).slice(0, 60);
+      cfg.emBefore = -1; save(); paintEmBefore();
+      box.innerHTML = '';
+      let msg = em.before >= 0 ? `Было ${em.before}, стало ${v}.` : `Сейчас ${v}.`;
+      if (em.before >= 0 && v < em.before) msg += ' Снизилось — хорошо. Следующую сессию можно начать с того же воспоминания.';
+      else if (em.before >= 0 && v > em.before) msg += ' Стало сильнее: так бывает, когда переработка ещё идёт. Вернись в спокойное место, подыши. Если держится несколько дней — лучше продолжать вместе со специалистом.';
+      if (v >= 8) msg += ' Высоко: сегодня больше не продолжай.';
+      box.appendChild(el('p', { className: 'hint' }, msg));
+      const ul = el('ul', { className: 'hist' });
+      cfg.emHistory.slice(0, 15).forEach(h => ul.appendChild(el('li', {}, `${h.d}: ${h.before >= 0 ? h.before : '—'} → ${h.after}${h.done ? '' : ' (прервана)'} · блоки по ${h.block} мин`)));
+      box.appendChild(ul);
+    };
+    seg.appendChild(b);
+  }
+  box.appendChild(seg);
+}
+
 // After a stereo session: the viewer reports (outside the headset, by tap) the finest level they saw.
 function rdsAsk() {
   const box = document.getElementById('extra'); box.innerHTML = '';
@@ -1880,6 +2104,23 @@ document.getElementById('startBtn').onclick = () => start(
 document.getElementById('crossBtn').onclick = () => start('cross');
 document.getElementById('marksBtn').onclick = () => start('marks');
 document.getElementById('progRun').onclick = () => { if (curProg().items.length) start('program'); };
+bindSeg('emBlock', 'emBlock', Number);
+bindSeg('emHz', 'emHz', Number);
+bindSeg('emClicks', 'emClicks', Number);
+bindSeg('emVoice', 'emVoice', Number);
+(() => {
+  const b = document.getElementById('emBefore');
+  for (let v = 0; v <= 10; v++) { const x = el('button', {}, String(v)); x.dataset.v = String(v); b.appendChild(x); }
+})();
+bindSeg('emBefore', 'emBefore', Number);
+function paintEmBefore() { document.querySelectorAll('#emBefore button').forEach(x => x.setAttribute('aria-pressed', String(Number(x.dataset.v) === cfg.emBefore))); }
+const emPh = document.getElementById('emPhrase');
+emPh.value = cfg.emPhrase || '';
+emPh.addEventListener('input', () => { cfg.emPhrase = emPh.value; save(); });
+function paintEmRun() { document.getElementById('emRun').textContent = `Начать EMDR · ${emTotalMin()} мин`; }
+document.getElementById('emBlock').addEventListener('click', () => setTimeout(paintEmRun, 0));
+paintEmRun();
+document.getElementById('emRun').onclick = () => { emUnlockVoice(); start('emdr'); };
 document.getElementById('marksCtl').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'marksDone') { finish(); return; }
@@ -1894,7 +2135,7 @@ document.getElementById('picsInput').addEventListener('change', async e => {
 loadPics();
 
 // ---- Auto-update for the home-screen app (iOS caches it hard) ----
-const APP_VERSION = '2026.11.17-1';
+const APP_VERSION = '2026.12.14-1';
 document.getElementById('ver').textContent = 'версия ' + APP_VERSION;
 async function checkUpdate() {
   if (S.active || location.protocol === 'file:') return;
