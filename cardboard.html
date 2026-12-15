@@ -151,8 +151,8 @@
     <p class="addlabel">Щелчки лево-право в наушниках</p>
     <div class="seg" id="emClicks"><button data-v="1">Включены</button><button data-v="0">Выключены</button></div>
     <p class="addlabel">Голос (текст в шлеме есть всегда)</p>
-    <div class="seg" id="emVoice"><button data-v="off">Только текст</button><button data-v="en">English</button><button data-v="ru">Русский</button></div>
-    <p class="note" id="emVoiceName"></p>
+    <div class="seg" id="emVoice"><button data-v="off">Только текст</button><button data-v="irina">Ирина</button><button data-v="dmitri">Дмитрий</button></div>
+    <p class="note">Нажми на голос — услышишь пример. Озвучка заранее записана нейросетью, работает без интернета-сервисов и бесплатно.</p>
     <p class="addlabel">Новая мысль о себе для третьего блока</p>
     <input class="prog-name" id="emPhrase" maxlength="80" placeholder="например: «я справился, это закончилось»" aria-label="Позитивная мысль">
     <p class="addlabel">Насколько неприятно воспоминание сейчас, от 0 до 10</p>
@@ -1397,98 +1397,68 @@ function emPlan() {
 }
 const emTotalMin = () => Math.round(emPlan().reduce((a, x) => a + x.dur, 0) / 60);
 const emPh = () => (cfg.emPhrase || '').trim();
-// ---- texts: t = shown in the headset (Russian), en/ru = spoken ----
+// ---- texts: t = shown in the headset; id = pre-recorded voice file voice/<voice>/<id>.mp3 ----
 const EMT = {
-  intro: () => ({ title: 'Спокойное место', t: 'Где ты? Что видишь, слышишь, чувствуешь кожей?\nЗапомни это состояние — сюда можно вернуться в любой момент.',
-    en: 'Go to your calm place. What do you see, hear, feel on your skin. Notice how your body feels here.',
-    ru: 'Спокойное место. Что ты видишь, что слышишь, что чувствуешь. Запомни это ощущение.' }),
-  call1: () => ({ title: 'Мишень', steps: ['Картинка: самый тяжёлый момент', 'Мысль о себе: «я …»', 'Эмоция — и где она в теле', 'Сколько сейчас 0–10?', 'Держи всё вместе → следи за точкой'],
-    en: 'Bring up the memory. The worst moment, as a picture. The negative thought about yourself. The emotion, and where you feel it in your body. How disturbing, zero to ten. Hold it all together, and follow the dot.',
-    ru: 'Вызови воспоминание. Самый тяжёлый момент. Мысль о себе. Эмоцию, и где она в теле. Сколько от нуля до десяти. Держи это вместе и следи за точкой.' }),
-  call2: () => ({ title: 'Обратно к мишени', steps: ['Вернись к исходной картинке', 'Что в ней теперь самое неприятное?', 'Где это в теле?', 'Держи → точка'],
-    en: 'Go back to the original picture. What is the most disturbing part of it now? Where is it in your body? Follow the dot.',
-    ru: 'Вернись к исходной картинке. Что в ней теперь самое неприятное? Где это в теле? Следи за точкой.' }),
-  call3: () => ({ title: 'Новая мысль и свет', steps: [emPh() ? `Картинка + «${emPh()}»` : 'Какая мысль о себе верна теперь? «я …»', 'Насколько верно, 1–7?', 'Держи их вместе', 'Белый свет заливает картинку'],
-    en: 'Bring up the picture together with your new positive thought. How true does it feel, one to seven? Hold them together, and let white light flood the picture.',
-    ru: 'Вызови картинку вместе с новой мыслью. Насколько это верно, от одного до семи? Держи их вместе. Пусть белый свет заливает картинку.' }),
+  intro: () => ({ id: 'intro', title: 'Спокойное место', t: 'Где ты? Что видишь, слышишь, чувствуешь кожей?\nЗапомни это состояние — сюда можно вернуться в любой момент.' }),
+  call1: () => ({ id: 'call1', dur: 28, title: 'Мишень', steps: ['Картинка: самый тяжёлый момент', 'Мысль о себе: «я …»', 'Эмоция — и где она в теле', 'Сколько сейчас 0–10?\n0 — нейтрально · 5 — заметно · 10 — максимум', 'Держи всё вместе → следи за точкой'] }),
+  call2: () => ({ id: 'call2', dur: 16, title: 'Обратно к мишени', steps: ['Вернись к исходной картинке', 'Что в ней теперь самое неприятное?', 'Где это в теле?', 'Держи → точка'] }),
+  call3: () => ({ id: 'call3', dur: 32, title: 'Новая мысль', steps: ['Вызови картинку — такой, какая она сейчас', emPh() ? `Скажи про себя: «${emPh()}»` : 'Скажи про себя новую мысль: «я …»', 'Насколько это правда — ощущением, не головой:', '1 — совсем неправда · 4 — наполовину · 7 — полностью правда', 'Держи картинку и мысль вместе → точка'] }),
   pause1: [
-    { t: 'Вдох, выдох.\nЧто сейчас? Просто заметь.\nИди с этим.', en: 'Breathe. What do you notice now? Go with that.', ru: 'Вдох, выдох. Что сейчас? Иди с этим.' },
-    { t: 'Что изменилось — картинка, звук, мысль, тело?\nНе анализируй. Иди с этим.', en: "What changed? Don't analyze. Go with that.", ru: 'Что изменилось? Не анализируй. Иди с этим.' },
-    { t: 'Стало сильнее — это переработка, не откат.\nОставайся с этим.', en: "If it got stronger, that's processing. Stay with it.", ru: 'Если стало сильнее, это переработка. Оставайся с этим.' },
-    { t: 'Всплыло другое воспоминание?\nИди туда, не тащи себя обратно.', en: 'If another memory came up, follow it.', ru: 'Если пришло другое воспоминание, иди за ним.' },
-    { t: 'Где в теле сейчас?\nСмотри на это ощущение во время сета.', en: 'Where is it in your body now? Notice it as you follow the dot.', ru: 'Где это в теле сейчас? Держи внимание там.' },
-    { t: 'Пусто или нейтрально?\nВернись к исходной картинке. Что в ней теперь?', en: 'If it feels neutral, go back to the original picture. What is there now?', ru: 'Если стало нейтрально, вернись к исходной картинке.' },
+    { id: 'p1_0', t: 'Вдох, выдох.\nЧто сейчас? Просто заметь.\nИди с этим.' },
+    { id: 'p1_1', t: 'Что изменилось — картинка, звук, мысль, тело?\nНе анализируй. Иди с этим.' },
+    { id: 'p1_2', t: 'Стало сильнее — это переработка, не откат.\nОставайся с этим.' },
+    { id: 'p1_3', t: 'Всплыло другое воспоминание?\nИди туда, не тащи себя обратно.' },
+    { id: 'p1_4', t: 'Где в теле сейчас?\nСмотри на это ощущение во время сета.' },
+    { id: 'p1_5', t: 'Пусто или нейтрально?\nВернись к исходной картинке. Что в ней теперь?' },
   ],
   pause2: [
-    { t: 'Вдох, выдох.\nЧто сейчас? Иди с этим.', en: 'Breathe. What do you notice? Go with that.', ru: 'Вдох, выдох. Что сейчас? Иди с этим.' },
-    { t: 'Ходишь по кругу?\nПосмотри на сцену глазами себя сегодняшнего.', en: 'If you feel stuck, look at the scene through the eyes of who you are today.', ru: 'Если ходишь по кругу, посмотри глазами себя сегодняшнего.' },
-    { t: 'Что тебе тогда было нужно?\nПредставь, что ты это получаешь.', en: 'What did you need back then? Imagine receiving it.', ru: 'Что тебе тогда было нужно? Представь, что получаешь это.' },
-    { t: 'Чья это была ответственность на самом деле?\nЗаметь, что отзывается.', en: 'Whose responsibility was it, really? Notice what comes up.', ru: 'Чья это была ответственность на самом деле?' },
-    { t: 'Это было тогда.\nСейчас ты здесь, взрослый, и это закончилось.', en: "That was then. Now you're here, and it's over.", ru: 'Это было тогда. Сейчас ты здесь, и это закончилось.' },
-    { t: 'Что меняется в теле?\nИди с этим.', en: 'What is changing in your body? Go with that.', ru: 'Что меняется в теле? Иди с этим.' },
+    { id: 'p2_0', t: 'Вдох, выдох.\nЧто сейчас? Иди с этим.' },
+    { id: 'p2_1', t: 'Ходишь по кругу?\nПосмотри на сцену глазами себя сегодняшнего.' },
+    { id: 'p2_2', t: 'Что тебе тогда было нужно?\nПредставь, что ты это получаешь.' },
+    { id: 'p2_3', t: 'Чья это была ответственность на самом деле?\nЗаметь, что отзывается.' },
+    { id: 'p2_4', t: 'Это было тогда.\nСейчас ты здесь, взрослый, и это закончилось.' },
+    { id: 'p2_5', t: 'Что меняется в теле?\nИди с этим.' },
   ],
   pause3: [
-    { t: 'Насколько верно сейчас, 1–7?\nДержи картинку и мысль вместе.', en: 'How true does it feel now, one to seven? Hold the picture and the thought together.', ru: 'Насколько верно сейчас? Держи картинку и мысль вместе.' },
-    { t: 'Свет заполняет картинку.\nОна бледнеет и отдаляется.', en: 'Light fills the picture. It fades and moves away.', ru: 'Свет заполняет картинку. Она бледнеет и отдаляется.' },
-    { t: 'Всплывает «да, но…»?\nЗаметь сомнение и иди с ним.', en: "If a 'yes, but' shows up, notice it and go with it.", ru: 'Если всплывает сомнение, заметь его и иди с ним.' },
-    { t: 'Пусть свет идёт в тело —\nтуда, где было напряжение.', en: 'Let the light flow into your body, where the tension was.', ru: 'Пусть свет идёт в тело, туда, где было напряжение.' },
+    { id: 'p3_0', t: 'Насколько правда сейчас?\n1 неправда · 4 наполовину · 7 полностью\nДержи картинку и мысль вместе.' },
+    { id: 'p3_1', t: 'Свет заполняет картинку.\nОна бледнеет и отдаляется.' },
+    { id: 'p3_2', t: 'Застряло на 3–4? Ищи «да, но…».\nЗаметь это сомнение и иди с ним.' },
+    { id: 'p3_3', t: 'Пусть свет идёт в тело —\nтуда, где было напряжение.' },
   ],
-  break1: () => ({ title: 'Перерыв', t: 'Вернись к исходной картинке.\nСколько сейчас 0–10?\nЧто ушло, что осталось?',
-    en: 'Short break. Go back to the original picture. How disturbing is it now, zero to ten? What is gone, what is left?',
-    ru: 'Перерыв. Вернись к исходной картинке. Сколько сейчас от нуля до десяти?' }),
-  break2: () => ({ title: 'Перерыв', t: 'Сколько сейчас 0–10?\nЕсли больше 2 — в третьем блоке сначала продолжай переработку,\nсвет и новую мысль подключи, когда станет легче.',
-    en: "Break. Rate it, zero to ten. If it's still above two, keep processing first, and bring in the light when it eases.",
-    ru: 'Перерыв. Сколько сейчас? Если больше двух, сначала продолжай переработку, а свет подключи, когда станет легче.' }),
-  scan: () => ({ title: 'Сканирование тела', t: 'Держи картинку и новую мысль.\nПройдись вниманием сверху вниз.\nГде отзывается — смотри туда, пока идёт точка.',
-    en: 'Body scan. Hold the picture and the new thought. Scan your body from head to toe. Wherever something responds, stay with it while you follow the dot.',
-    ru: 'Сканирование тела. Держи картинку и новую мысль. Пройдись вниманием по телу сверху вниз.' }),
-  calm: () => ({ title: 'Спокойное место', t: 'Что осталось — дорабатывается само.\nМежду сессиями возможны сны и воспоминания:\nэто продолжение процесса. Запиши, что всплывёт.',
-    en: 'Now return to your calm place. Whatever remains will keep processing on its own.',
-    ru: 'Вернись в спокойное место. То, что осталось, дорабатывается само.' }),
+  break1: () => ({ id: 'break1', title: 'Перерыв', t: 'Вернись к исходной картинке.\nСколько сейчас 0–10? (0 — нейтрально, 10 — максимум)\nЧто ушло, что осталось?' }),
+  break2: () => ({ id: 'break2', title: 'Перерыв', t: 'Сколько сейчас 0–10?\nЕсли больше 2 — в третьем блоке сначала продолжай переработку,\nновую мысль и свет подключи, когда станет легче.' }),
+  scan: () => ({ id: 'scan', title: 'Сканирование тела', t: 'Держи картинку и новую мысль.\nПройдись вниманием сверху вниз.\nГде отзывается — смотри туда, пока идёт точка.' }),
+  calm: () => ({ id: 'calm', title: 'Спокойное место', t: 'Что осталось — дорабатывается само.\nМежду сессиями возможны сны и воспоминания:\nэто продолжение процесса. Запиши, что всплывёт.' }),
 };
-// ---- voice ----
-let emVoiceObj = null;
-function emPickVoice() {
-  emVoiceObj = null;
-  const lang = cfg.emVoice; if (lang !== 'en' && lang !== 'ru') { emVoiceLabel(); return; }
+// ---- voice: pre-recorded neural voice files, played through Web Audio ----
+const EM_VOICES = { irina: 'Ирина', dmitri: 'Дмитрий' };
+if (!EM_VOICES[cfg.emVoice] && cfg.emVoice !== 'off') cfg.emVoice = 'irina';
+const EM_IDS = ['intro', 'call1', 'call2', 'call3', 'break1', 'break2', 'scan', 'calm',
+  'p1_0', 'p1_1', 'p1_2', 'p1_3', 'p1_4', 'p1_5', 'p2_0', 'p2_1', 'p2_2', 'p2_3', 'p2_4', 'p2_5', 'p3_0', 'p3_1', 'p3_2', 'p3_3'];
+let emBuf = {}, emBufVoice = '', emSrc = null;
+function emLoadVoice() {
+  const v = cfg.emVoice;
+  if (!EM_VOICES[v] || !audio || emBufVoice === v) return;
+  emBuf = {}; emBufVoice = v;
+  EM_IDS.forEach(id => fetch(`voice/${v}/${id}.mp3?v=${APP_VERSION}`).then(r => r.arrayBuffer())
+    .then(ab => new Promise((ok, no) => audio.decodeAudioData(ab, ok, no)))
+    .then(b => { if (emBufVoice === v) emBuf[id] = b; }).catch(() => {}));
+}
+function emStopVoice() { try { emSrc && emSrc.stop(); } catch (e) {} emSrc = null; }
+function emPlay(id) {
+  const b = emBuf[id]; if (!b || !audio) return false;
+  emStopVoice();
   try {
-    const pref = lang === 'en' ? /Ava|Zoe|Allison|Serena|Samantha|Karen|Moira|Kate|Susan|Google UK English Female/i : /Milena|Katya/i;
-    let best = null, bs = -1;
-    speechSynthesis.getVoices().forEach(v => {
-      if (!v.lang.toLowerCase().startsWith(lang)) return;
-      const id = v.name + ' ' + (v.voiceURI || '');
-      const sc = (/premium/i.test(id) ? 4 : 0) + (/enhanced/i.test(id) ? 3 : 0) + (pref.test(v.name) ? 1 : 0) + (/en-(US|GB)/i.test(v.lang) ? 0.3 : 0)
-        - (/Grandpa|Grandma|Eddy|Flo|Reed|Rocko|Sandy|Shelley|Bad|Bells|Bubbles|Trinoids|Zarvox|Whisper|Albert|Fred|Jester|Organ|Cellos|Boing|Wobble|Superstar|Junior|Ralph/i.test(v.name) ? 5 : 0);
-      if (sc > bs) { bs = sc; best = v; }
-    });
-    emVoiceObj = best;
+    const src = audio.createBufferSource(), g = audio.createGain();
+    src.buffer = b; g.gain.value = 1; src.connect(g); g.connect(audio.destination); src.start(); emSrc = src;
   } catch (e) {}
-  emVoiceLabel();
+  return true;
 }
-function emVoiceLabel() {
-  const n = document.getElementById('emVoiceName'); if (!n) return;
-  if (cfg.emVoice === 'off') { n.textContent = ''; return; }
-  const nm = emVoiceObj ? emVoiceObj.name : 'системный';
-  n.textContent = `Голос: ${nm}.` + (/premium|enhanced|улучш/i.test(nm + (emVoiceObj && emVoiceObj.voiceURI || '')) ? '' :
-    ` Звучит лучше, если скачать улучшенный голос: Настройки → Универсальный доступ → Устный контент → Голоса → ${cfg.emVoice === 'en' ? 'English → Ava или Zoe (Premium)' : 'Русский → Milena (улучшенный)'}.`);
-}
-try { speechSynthesis.onvoiceschanged = emPickVoice; } catch (e) {}
 function emSay(line) {
-  const lang = cfg.emVoice; if (lang !== 'en' && lang !== 'ru') return;
-  const text = line && line[lang]; if (!text) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = emVoiceObj ? emVoiceObj.lang : (lang === 'en' ? 'en-US' : 'ru-RU');
-    u.rate = 0.86; u.pitch = 0.95; u.volume = 0.9;
-    if (emVoiceObj) u.voice = emVoiceObj;
-    speechSynthesis.speak(u);
-  } catch (e) {}
+  if (!line || !line.id || !EM_VOICES[cfg.emVoice]) return;
+  if (!emPlay(line.id) && S.em) S.em.pending = { id: line.id, until: performance.now() + 4000 };   // file still loading
 }
-function emUnlockVoice() {
-  if (cfg.emVoice === 'off') return;
-  try { emPickVoice(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
-}
+function emSample() { unlockAudio(); emLoadVoice(); let n = 0; const tick = () => { if (!emPlay('p1_0') && n++ < 40) setTimeout(tick, 150); }; tick(); }
 // ---- soft click on one side ----
 function emClick(side) {
   if (!audio || !cfg.emClicks) return;
@@ -1573,13 +1543,14 @@ function emdrFrame(now) {
     else { key = 'calm'; line = EMT.calm(); title = line.title; body = line.t; bottom = `${Math.ceil(seg.dur - t)} с`; }
   } else {
     if (seg.light) light = Math.min(1, t / Math.max(60, seg.dur * 0.6));
-    if (t < EM.CALL_S) {
+    const CALL = EMT['call' + seg.n]().dur;
+    if (t < CALL) {
       key = 'call' + seg.n; line = EMT['call' + seg.n](); title = line.title;
-      const shown = Math.min(line.steps.length, 1 + Math.floor(t / (EM.CALL_S / line.steps.length)));
+      const shown = Math.min(line.steps.length, 1 + Math.floor(t / (CALL / line.steps.length)));
       body = line.steps.slice(0, shown).join('\n');
     } else {
       const SET = Number(cfg.emSet) || 40;
-      const tc = t - EM.CALL_S, cyc = SET + EM.PAUSE_S, ci = Math.floor(tc / cyc), ti = tc % cyc;
+      const tc = t - CALL, cyc = SET + EM.PAUSE_S, ci = Math.floor(tc / cyc), ti = tc % cyc;
       if (ti < SET && seg.dur - t > 3) { key = `set${seg.n}_${ci}`; runSet(ti); }
       else {
         em.lastK = -1; key = `pause${seg.n}_${ci}`;
@@ -1591,7 +1562,8 @@ function emdrFrame(now) {
     if (seg.light && !moving && emPh()) bottom = `«${emPh()}»`;
   }
 
-  if (key && key !== em.lastKey) { em.lastKey = key; if (line) emSay(line); }
+  if (key && key !== em.lastKey) { em.lastKey = key; em.pending = null; if (line) emSay(line); }
+  else if (em.pending) { if (now > em.pending.until) em.pending = null; else if (emPlay(em.pending.id)) em.pending = null; }
 
   // draw: identical picture in both eyes (no stereo, no dichoptics)
   [F.left, F.right].forEach(f => {
@@ -1971,7 +1943,7 @@ function finish() {
   if (!S.active) return;
   S.active = false;
   Music.off();
-  try { speechSynthesis.cancel(); } catch (e) {}
+  emStopVoice();
   try { silentEl && silentEl.pause(); } catch (e) {}
   vr.style.display = 'none'; rot.style.display = 'none';
   document.getElementById('setup').style.display = 'block';
@@ -2197,9 +2169,8 @@ bindSeg('emClicks', 'emClicks', Number);
 bindSeg('emVoice', 'emVoice', String);
 bindSeg('emCalm', 'emCalm', Number);
 bindSeg('emSet', 'emSet', Number);
-document.getElementById('emVoice').addEventListener('click', () => setTimeout(emPickVoice, 0));
+document.getElementById('emVoice').addEventListener('click', () => setTimeout(() => { if (cfg.emVoice !== 'off') emSample(); }, 0));
 document.getElementById('emCalm').addEventListener('click', () => setTimeout(paintEmRun, 0));
-emPickVoice();
 (() => {
   const b = document.getElementById('emBefore');
   for (let v = 0; v <= 10; v++) { const x = el('button', {}, String(v)); x.dataset.v = String(v); b.appendChild(x); }
@@ -2212,7 +2183,7 @@ emPhIn.addEventListener('input', () => { cfg.emPhrase = emPhIn.value; save(); })
 function paintEmRun() { document.getElementById('emRun').textContent = `Начать EMDR · ${emTotalMin()} мин`; }
 document.getElementById('emBlock').addEventListener('click', () => setTimeout(paintEmRun, 0));
 paintEmRun();
-document.getElementById('emRun').onclick = () => { emUnlockVoice(); start('emdr'); };
+document.getElementById('emRun').onclick = () => { start('emdr'); emLoadVoice(); };
 document.getElementById('marksCtl').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'marksDone') { finish(); return; }
@@ -2227,7 +2198,7 @@ document.getElementById('picsInput').addEventListener('change', async e => {
 loadPics();
 
 // ---- Auto-update for the home-screen app (iOS caches it hard) ----
-const APP_VERSION = '2026.12.14-2';
+const APP_VERSION = '2026.12.15-1';
 document.getElementById('ver').textContent = 'версия ' + APP_VERSION;
 async function checkUpdate() {
   if (S.active || location.protocol === 'file:') return;
